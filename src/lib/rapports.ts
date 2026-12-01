@@ -11,13 +11,15 @@ import {
   RapportLink,
   RapportMarketStudy,
   RapportPdf,
+  RapportVideo,
   DEFAULT_CONTACT_BASE_COUNT,
   emptyDistribution,
   emptyMarketStudy,
   sortMonthsDesc,
   sortVisitesDesc,
 } from "@/types/rapport";
-import { getAllEspaces } from "@/lib/espaces";
+import { getAllEspaces, resolveEspaceBySlug } from "@/lib/espaces";
+import { espaceGalleryPhotos } from "@/types/espace";
 
 const DATA_DIR = path.join(process.cwd(), "data", "rapports");
 
@@ -46,8 +48,34 @@ export function normalizeRapportMonth(body: Record<string, unknown>): RapportMon
     upcomingActions: Array.isArray(body.upcomingActions)
       ? (body.upcomingActions as string[]).filter(Boolean)
       : [],
+    videos: normalizeVideos(body.videos),
     visites: Array.isArray(body.visites) ? (body.visites as RapportVisite[]) : [],
   };
+}
+
+/** Vidéos : on ne garde que celles qui ont une URL http(s). */
+function normalizeVideos(value: unknown): RapportVideo[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((v: Record<string, unknown>) => ({
+      id: str(v?.id) || `vid-${Math.random().toString(36).slice(2, 9)}`,
+      title: str(v?.title),
+      url: str(v?.url),
+    }))
+    .filter((v) => /^https?:\/\//i.test(v.url));
+}
+
+/**
+ * Photos du hero : absent du corps = on conserve l'existant (qui peut être
+ * absent = photos de l'espace par défaut) ; null = retour au défaut.
+ */
+function normalizeHeroPhotos(value: unknown, existing?: string[]): string[] | undefined {
+  // null explicite = retour au choix par défaut (toutes les photos de l'espace).
+  if (value === null) return undefined;
+  if (!Array.isArray(value)) return existing;
+  return value.filter(
+    (p): p is string => typeof p === "string" && (/^https:\/\//.test(p) || p.startsWith("/"))
+  );
 }
 
 function str(value: unknown): string {
@@ -141,6 +169,7 @@ export function normalizeRapportGeneral(
     hiddenSections: Array.isArray(body.hiddenSections)
       ? (body.hiddenSections as string[]).filter((s): s is string => typeof s === "string")
       : [],
+    heroPhotos: normalizeHeroPhotos(body.heroPhotos, existing?.heroPhotos),
     createdAt: existing?.createdAt || now,
     updatedAt: now,
   };
@@ -403,4 +432,19 @@ export async function deleteRapport(espaceSlug: string): Promise<void> {
   }
   const localPath = path.join(DATA_DIR, `${espaceSlug}.json`);
   if (fs.existsSync(localPath)) fs.unlinkSync(localPath);
+}
+
+/**
+ * Photos du carrousel du hero d'un rapport : la sélection du BizDev, réduite
+ * aux photos encore présentes sur la page espace (une photo retirée de
+ * l'espace est supprimée du stockage) ; sans sélection, toutes les photos de
+ * l'espace.
+ */
+export async function resolveRapportHeroPhotos(rapport: RapportData): Promise<string[]> {
+  const espace = await resolveEspaceBySlug(rapport.espaceSlug).catch(() => null);
+  const available = espaceGalleryPhotos(espace);
+  if (!rapport.heroPhotos) return available;
+  if (!espace) return rapport.heroPhotos;
+  const still = new Set(available);
+  return rapport.heroPhotos.filter((p) => still.has(p));
 }

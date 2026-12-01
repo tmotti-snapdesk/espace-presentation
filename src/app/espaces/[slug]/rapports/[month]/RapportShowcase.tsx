@@ -6,6 +6,7 @@ import RapportHero from "@/components/rapport/RapportHero";
 import RapportSommaire from "@/components/rapport/RapportSommaire";
 import RapportIntro from "@/components/rapport/RapportIntro";
 import RapportMarketing from "@/components/rapport/RapportMarketing";
+import RapportVideos from "@/components/rapport/RapportVideos";
 import RapportProspection from "@/components/rapport/RapportProspection";
 import RapportUpcoming from "@/components/rapport/RapportUpcoming";
 import RapportVisites from "@/components/rapport/RapportVisites";
@@ -16,9 +17,10 @@ import RapportFooter from "@/components/rapport/RapportFooter";
 interface RapportShowcaseProps {
   rapport: RapportData;
   initialMonth: string;
+  heroPhotos?: string[];
 }
 
-export default function RapportShowcase({ rapport, initialMonth }: RapportShowcaseProps) {
+export default function RapportShowcase({ rapport, initialMonth, heroPhotos = [] }: RapportShowcaseProps) {
   const months = sortMonthsDesc(rapport.months);
   const [activeMonth, setActiveMonth] = useState(
     months.find((m) => m.month === initialMonth)?.month || months[0]?.month || ""
@@ -27,12 +29,14 @@ export default function RapportShowcase({ rapport, initialMonth }: RapportShowca
   const month = months.find((m) => m.month === activeMonth) || months[0];
 
   const upcomingActions = month?.upcomingActions || [];
+  const videos = month?.videos || [];
   const visites = (month?.visites || []).filter((v) => v.status !== "pending");
   const hidden = new Set(rapport.hiddenSections || []);
   const isVisible = (id: string) => !hidden.has(id);
 
   const sommaire = [
     { id: "marketing", label: "Investissements & diffusion", show: true },
+    { id: "videos", label: "En vidéo", show: videos.length > 0 },
     { id: "prospection", label: "Dernières actions menées", show: (month?.prospectionActions.length || 0) > 0 },
     { id: "actions-a-venir", label: "Actions à venir", show: upcomingActions.length > 0 },
     // L'interrupteur admin de l'état du marché garde son ancien nom « similaires ».
@@ -61,6 +65,7 @@ export default function RapportShowcase({ rapport, initialMonth }: RapportShowca
         ownerName={rapport.ownerName}
         presentationUrl={rapport.presentationUrl || ""}
         extraLinks={rapport.extraLinks || []}
+        photos={heroPhotos}
       />
       <RapportSommaire items={sommaire} />
 
@@ -104,6 +109,7 @@ export default function RapportShowcase({ rapport, initialMonth }: RapportShowca
           showOther={isVisible("marketing.other")}
         />
       )}
+      {isVisible("videos") && <RapportVideos videos={videos} />}
       {isVisible("prospection") && (
         <RapportProspection prospectionActions={month.prospectionActions} />
       )}

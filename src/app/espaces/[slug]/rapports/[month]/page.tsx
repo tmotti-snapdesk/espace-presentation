@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { resolveRapport } from "@/lib/rapports";
+import { resolveRapport, resolveRapportHeroPhotos } from "@/lib/rapports";
 import { formatMonthLabel } from "@/types/rapport";
 import RapportShowcase from "./RapportShowcase";
 
@@ -29,5 +29,6 @@ export default async function RapportPage({
   const rapport = await resolveRapport(params.slug);
   if (!rapport || rapport.months.length === 0) notFound();
 
-  return <RapportShowcase rapport={rapport} initialMonth={params.month} />;
+  const heroPhotos = await resolveRapportHeroPhotos(rapport);
+  return <RapportShowcase rapport={rapport} initialMonth={params.month} heroPhotos={heroPhotos} />;
 }

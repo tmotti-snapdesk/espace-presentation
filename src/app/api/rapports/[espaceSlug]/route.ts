@@ -43,6 +43,8 @@ export async function PUT(request: NextRequest, { params }: RouteContext) {
       // Single-month upsert, used by the visite ingestion/publish flow.
       const monthData = normalizeRapportMonth(body);
       const idx = months.findIndex((m) => m.month === monthData.month);
+      // Un appelant qui n'envoie pas les vidéos ne doit pas les effacer.
+      if (!Array.isArray(body.videos) && idx >= 0) monthData.videos = months[idx].videos || [];
       months =
         idx >= 0
           ? months.map((m, i) => (i === idx ? monthData : m))

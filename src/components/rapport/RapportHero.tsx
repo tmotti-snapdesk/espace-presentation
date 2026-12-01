@@ -1,6 +1,7 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import Image from "next/image";
 import { formatMonthLabel, formatLongDate, RapportLink } from "@/types/rapport";
 
@@ -12,6 +13,104 @@ interface RapportHeroProps {
   ownerName: string;
   presentationUrl: string;
   extraLinks?: RapportLink[];
+  /** Photos du carrousel de fond (photos de la page espace choisies par le BizDev). */
+  photos?: string[];
+}
+
+const SLIDE_DURATION_MS = 5500;
+
+/** Carrousel de fond du hero : fondu enchaîné + léger zoom, points de navigation. */
+function HeroCarousel({ photos, alt }: { photos: string[]; alt: string }) {
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+
+  useEffect(() => {
+    if (photos.length < 2 || paused) return;
+    const t = setTimeout(() => setIndex((i) => (i + 1) % photos.length), SLIDE_DURATION_MS);
+    return () => clearTimeout(t);
+  }, [index, paused, photos.length]);
+
+  const go = (delta: number) => setIndex((i) => (i + delta + photos.length) % photos.length);
+
+  return (
+    <>
+      <div className="absolute inset-0">
+        <AnimatePresence initial={false}>
+          <motion.div
+            key={photos[index]}
+            // À l'impression, seule la photo affichée est gardée.
+            className="absolute inset-0"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 1.2, ease: "easeInOut" }}
+          >
+            <motion.div
+              className="absolute inset-0"
+              initial={{ scale: 1.08 }}
+              animate={{ scale: 1 }}
+              transition={{ duration: SLIDE_DURATION_MS / 1000 + 1.2, ease: "linear" }}
+            >
+              <Image
+                src={photos[index]}
+                alt={`${alt} — photo ${index + 1}`}
+                fill
+                priority={index === 0}
+                sizes="100vw"
+                className="object-cover"
+              />
+            </motion.div>
+          </motion.div>
+        </AnimatePresence>
+        {/* Voile anthracite : garde le texte lisible quelle que soit la photo. */}
+        <div className="absolute inset-0 bg-gradient-to-t from-luxury-charcoal via-luxury-charcoal/60 to-luxury-charcoal/40" />
+        <div className="absolute inset-0 bg-gradient-to-r from-luxury-charcoal/70 via-transparent to-transparent" />
+      </div>
+
+      {photos.length > 1 && (
+        <div
+          className="no-print absolute z-20 right-6 md:right-12 lg:right-24 bottom-6 md:bottom-8 flex items-center gap-3"
+          onMouseEnter={() => setPaused(true)}
+          onMouseLeave={() => setPaused(false)}
+        >
+          <button
+            type="button"
+            onClick={() => go(-1)}
+            aria-label="Photo précédente"
+            className="w-9 h-9 rounded-full border border-white/30 text-white/80 hover:bg-white/10 flex items-center justify-center transition-colors"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+          </button>
+          <div className="flex items-center gap-1.5">
+            {photos.map((p, i) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setIndex(i)}
+                aria-label={`Photo ${i + 1}`}
+                aria-current={i === index}
+                className={`h-1.5 rounded-full transition-all duration-500 ${
+                  i === index ? "w-6 bg-luxury-champagne" : "w-1.5 bg-white/40 hover:bg-white/70"
+                }`}
+              />
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => go(1)}
+            aria-label="Photo suivante"
+            className="w-9 h-9 rounded-full border border-white/30 text-white/80 hover:bg-white/10 flex items-center justify-center transition-colors"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </button>
+        </div>
+      )}
+    </>
+  );
 }
 
 export default function RapportHero({
@@ -22,7 +121,9 @@ export default function RapportHero({
   ownerName,
   presentationUrl,
   extraLinks = [],
+  photos = [],
 }: RapportHeroProps) {
+  const hasPhotos = photos.length > 0;
   const links = extraLinks.filter((l) => l.url);
   const monthLabel = formatMonthLabel(month);
   const startLabel = formatLongDate(marketingStartDate);
@@ -32,8 +133,13 @@ export default function RapportHero({
   };
 
   return (
-    <section className="relative w-full overflow-hidden bg-luxury-charcoal text-white">
-      <div className="absolute inset-0 opacity-[0.07] pointer-events-none">
+    <section
+      className={`relative w-full overflow-hidden bg-luxury-charcoal text-white ${
+        hasPhotos ? "min-h-[640px] md:min-h-[82vh] flex flex-col" : ""
+      }`}
+    >
+      {hasPhotos && <HeroCarousel photos={photos} alt={espaceName} />}
+      <div className={`absolute inset-0 opacity-[0.07] pointer-events-none ${hasPhotos ? "hidden" : ""}`}>
         <div
           className="absolute inset-0"
           style={{
@@ -44,8 +150,8 @@ export default function RapportHero({
         />
       </div>
 
-      <div className="relative z-10 px-6 md:px-12 lg:px-24 pt-12 pb-20">
-        <div className="max-w-6xl mx-auto">
+      <div className={`relative z-10 px-6 md:px-12 lg:px-24 pt-12 pb-20 ${hasPhotos ? "flex-1 flex pb-24" : ""}`}>
+        <div className={`max-w-6xl mx-auto ${hasPhotos ? "w-full flex flex-col justify-between" : ""}`}>
           <div className="flex items-start justify-between gap-6 mb-16">
             <Image
               src="/images/Logo Snapdesk Blanc.png"

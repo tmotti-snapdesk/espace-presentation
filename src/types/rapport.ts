@@ -118,6 +118,61 @@ export function formatAvailability(value: string | undefined): string {
   return value;
 }
 
+/**
+ * Vidéo d'un mois : soit un fichier déposé dans Vercel Blob (MP4/MOV), soit
+ * un lien YouTube, Vimeo, Loom ou Google Drive (voir getVideoEmbed).
+ */
+export interface RapportVideo {
+  id: string;
+  title: string;
+  url: string;
+}
+
+export type VideoEmbed =
+  | { kind: "iframe"; src: string }
+  | { kind: "file"; src: string }
+  | { kind: "link"; src: string };
+
+/** Transforme l'URL saisie en lecteur intégrable. */
+export function getVideoEmbed(rawUrl: string): VideoEmbed | null {
+  const url = rawUrl.trim();
+  if (!/^https?:\/\//i.test(url)) return null;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  const host = u.hostname.replace(/^www\.|^m\./, "");
+
+  if (host === "youtu.be") {
+    const id = u.pathname.slice(1).split("/")[0];
+    if (id) return { kind: "iframe", src: `https://www.youtube-nocookie.com/embed/${id}?rel=0` };
+  }
+  if (host === "youtube.com" || host === "youtube-nocookie.com") {
+    const id =
+      u.searchParams.get("v") ||
+      u.pathname.match(/^\/(?:shorts|embed|live)\/([^/?]+)/)?.[1];
+    if (id) return { kind: "iframe", src: `https://www.youtube-nocookie.com/embed/${id}?rel=0` };
+  }
+  if (host === "vimeo.com" || host === "player.vimeo.com") {
+    const id = u.pathname.match(/(\d{6,})/)?.[1];
+    if (id) return { kind: "iframe", src: `https://player.vimeo.com/video/${id}` };
+  }
+  if (host === "loom.com") {
+    const id = u.pathname.match(/^\/(?:share|embed)\/([a-zA-Z0-9]+)/)?.[1];
+    if (id) return { kind: "iframe", src: `https://www.loom.com/embed/${id}` };
+  }
+  if (host === "drive.google.com") {
+    const id = u.pathname.match(/\/file\/d\/([^/]+)/)?.[1] || u.searchParams.get("id");
+    if (id) return { kind: "iframe", src: `https://drive.google.com/file/d/${id}/preview` };
+  }
+  if (/\.(mp4|mov|webm|m4v)$/i.test(u.pathname) || host.endsWith(".blob.vercel-storage.com")) {
+    return { kind: "file", src: url };
+  }
+  return { kind: "link", src: url };
+}
+
 export interface RapportDistribution {
   bureauxLocaux: boolean;
   ubiq: boolean;
@@ -146,6 +201,9 @@ export interface RapportMonthData {
 
   prospectionActions: string[];
   upcomingActions: string[];
+
+  /** Vidéos du mois, affichées au-dessus des actions menées. Absent des anciens mois. */
+  videos?: RapportVideo[];
 
   visites: RapportVisite[];
 }
@@ -178,6 +236,12 @@ export interface RapportData {
 
   hiddenSections: string[];
 
+  /**
+   * Photos du carrousel du hero, dans l'ordre choisi, parmi les photos de la
+   * page espace. Absent = toutes les photos de l'espace ; [] = pas de carrousel.
+   */
+  heroPhotos?: string[];
+
   createdAt: string;
   updatedAt: string;
 
@@ -200,6 +264,8 @@ export interface RapportMonthFormData {
   prospectionActions: string;
   upcomingActions: string;
 
+  videos: RapportVideo[];
+
   visites: RapportVisite[];
 }
 
@@ -217,6 +283,8 @@ export interface RapportFormData {
   marketStudyPdf: RapportPdf | null;
 
   hiddenSections: string[];
+
+  heroPhotos: string[];
 
   months: RapportMonthFormData[];
 }
@@ -253,6 +321,7 @@ export function emptyRapportMonth(month: string): RapportMonthData {
     otherMarketingActions: [],
     prospectionActions: [],
     upcomingActions: [],
+    videos: [],
     visites: [],
   };
 }

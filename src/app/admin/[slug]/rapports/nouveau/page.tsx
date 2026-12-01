@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { EspaceData } from "@/types/espace";
+import { EspaceData, espaceGalleryPhotos } from "@/types/espace";
 import RapportForm from "@/components/admin/RapportForm";
 
 export default function NewRapportPage({
@@ -76,6 +76,7 @@ export default function NewRapportPage({
       espaceSlug={espace.slug}
       espaceName={espace.name}
       espaceAddress={fullAddress}
+      espacePhotos={espaceGalleryPhotos(espace)}
     />
   );
 }

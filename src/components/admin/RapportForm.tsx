@@ -10,7 +10,9 @@ import {
   RapportVisite,
   RapportLink,
   RapportPdf,
+  RapportVideo,
   RapportDistribution,
+  getVideoEmbed,
   DISTRIBUTION_LABELS,
   formatMonthLabel,
   splitLines,
@@ -27,6 +29,8 @@ interface RapportFormProps {
   espaceAddress: string;
   initialData?: RapportData;
   initialActiveMonth?: string;
+  /** Photos de la page espace, parmi lesquelles on choisit celles du hero. */
+  espacePhotos?: string[];
 }
 
 function uid(prefix: string) {
@@ -43,6 +47,28 @@ function emptyVisite(): RapportVisite {
     feedback: "",
     outcome: "",
   };
+}
+
+function emptyVideo(url = "", title = ""): RapportVideo {
+  return { id: uid("vid"), title, url };
+}
+
+/** Libellé de la source détectée pour une URL de vidéo (aide à la saisie). */
+function videoSourceLabel(url: string): { ok: boolean; label: string } {
+  if (!url.trim()) return { ok: false, label: "" };
+  const embed = getVideoEmbed(url);
+  if (!embed) return { ok: false, label: "Adresse invalide (doit commencer par https://)" };
+  if (embed.kind === "file") return { ok: true, label: "Fichier vidéo — lu directement dans le rapport" };
+  if (embed.kind === "link") return { ok: false, label: "Source non reconnue — affichée comme un simple lien" };
+  const host = new URL(embed.src).hostname;
+  const name = host.includes("youtube")
+    ? "YouTube"
+    : host.includes("vimeo")
+      ? "Vimeo"
+      : host.includes("loom")
+        ? "Loom"
+        : "Google Drive";
+  return { ok: true, label: `${name} — lecteur intégré au rapport` };
 }
 
 function emptyLink(): RapportLink {
@@ -76,6 +102,7 @@ function emptyMonthForm(month: string): RapportMonthFormData {
     otherMarketingActions: "",
     prospectionActions: "",
     upcomingActions: "",
+    videos: [],
     visites: [emptyVisite()],
   };
 }
@@ -94,6 +121,7 @@ function monthToForm(m: RapportData["months"][number]): RapportMonthFormData {
     otherMarketingActions: joinLines(m.otherMarketingActions),
     prospectionActions: joinLines(m.prospectionActions),
     upcomingActions: joinLines(m.upcomingActions || []),
+    videos: m.videos || [],
     visites: m.visites.length > 0 ? m.visites : [emptyVisite()],
   };
 }
@@ -105,7 +133,12 @@ export default function RapportForm({
   espaceAddress,
   initialData,
   initialActiveMonth,
+  espacePhotos = [],
 }: RapportFormProps) {
+  // Tant que le BizDev n'a pas choisi, le hero montre toutes les photos de
+  // l'espace (y compris celles ajoutées plus tard) : on n'enregistre une
+  // sélection que s'il y touche.
+  const [heroPhotosCustom, setHeroPhotosCustom] = useState(initialData?.heroPhotos !== undefined);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [generatedUrl, setGeneratedUrl] = useState<string | null>(null);
@@ -123,6 +156,10 @@ export default function RapportForm({
         extraLinks: initialData.extraLinks || [],
         marketStudyPdf: initialData.marketStudyPdf || null,
         hiddenSections: initialData.hiddenSections || [],
+        heroPhotos:
+          initialData.heroPhotos !== undefined
+            ? initialData.heroPhotos.filter((p) => espacePhotos.length === 0 || espacePhotos.includes(p))
+            : espacePhotos,
         months:
           initialData.months.length > 0
             ? initialData.months.map(monthToForm)
@@ -140,6 +177,7 @@ export default function RapportForm({
       extraLinks: [],
       marketStudyPdf: null,
       hiddenSections: [],
+      heroPhotos: espacePhotos,
       months: [emptyMonthForm(defaultMonth())],
     };
   });
@@ -235,6 +273,82 @@ export default function RapportForm({
     setForm((prev) => ({ ...prev, extraLinks: prev.extraLinks.filter((l) => l.id !== id) }));
   };
 
+  const toggleHeroPhoto = (url: string) => {
+    setHeroPhotosCustom(true);
+    setForm((prev) => ({
+      ...prev,
+      heroPhotos: prev.heroPhotos.includes(url)
+        ? prev.heroPhotos.filter((p) => p !== url)
+        : [...prev.heroPhotos, url],
+    }));
+  };
+
+  const setHeroPhotos = (photos: string[], custom: boolean) => {
+    setHeroPhotosCustom(custom);
+    updateField("heroPhotos", photos);
+  };
+
+  const updateVideo = (id: string, patch: Partial<RapportVideo>) => {
+    setForm((prev) => ({
+      ...prev,
+      months: prev.months.map((m, i) =>
+        i === activeMonthIndex
+          ? { ...m, videos: m.videos.map((v) => (v.id === id ? { ...v, ...patch } : v)) }
+          : m
+      ),
+    }));
+  };
+
+  const removeVideo = (id: string) => {
+    setForm((prev) => ({
+      ...prev,
+      months: prev.months.map((m, i) =>
+        i === activeMonthIndex ? { ...m, videos: m.videos.filter((v) => v.id !== id) } : m
+      ),
+    }));
+  };
+
+  const videoInputRef = useRef<HTMLInputElement>(null);
+  const [uploadingVideo, setUploadingVideo] = useState<string | null>(null);
+
+  const handleVideoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const isVideo =
+      file.type === "video/mp4" || file.type === "video/quicktime" || /\.(mp4|mov)$/i.test(file.name);
+    if (!isVideo) {
+      setError("La vidéo doit être un fichier MP4 ou MOV.");
+      return;
+    }
+    // Le mois est figé au moment du dépôt : si le BizDev change d'onglet
+    // pendant l'envoi, la vidéo reste rattachée au bon mois.
+    const targetIndex = activeMonthIndex;
+    setUploadingVideo(file.name);
+    setError(null);
+    try {
+      const sanitized = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").toLowerCase();
+      const blob = await upload(`rapports/videos/${espaceSlug}-${Date.now()}-${sanitized}`, file, {
+        access: "public",
+        handleUploadUrl: "/api/upload",
+        contentType: file.type || (sanitized.endsWith(".mov") ? "video/quicktime" : "video/mp4"),
+        multipart: file.size > 50 * 1024 * 1024,
+      });
+      const title = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim();
+      setForm((prev) => ({
+        ...prev,
+        months: prev.months.map((m, i) =>
+          i === targetIndex ? { ...m, videos: [...m.videos, emptyVideo(blob.url, title)] } : m
+        ),
+      }));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Erreur inconnue";
+      setError(`Erreur lors de l'envoi de la vidéo : ${msg}`);
+    } finally {
+      setUploadingVideo(null);
+    }
+  };
+
   const pdfInputRef = useRef<HTMLInputElement>(null);
   const [uploadingPdf, setUploadingPdf] = useState(false);
 
@@ -282,6 +396,16 @@ export default function RapportForm({
         throw new Error("Chaque mois ne peut apparaître qu'une seule fois dans le rapport.");
       }
 
+      for (const m of form.months) {
+        for (const v of m.videos) {
+          if (v.url.trim() && !getVideoEmbed(v.url)) {
+            throw new Error(
+              `La vidéo « ${v.title || v.url} » (${formatMonthLabel(m.month)}) doit avoir une adresse commençant par https://.`
+            );
+          }
+        }
+      }
+
       for (const l of form.extraLinks) {
         if (l.label.trim() && !l.url.trim()) {
           throw new Error(`Le lien « ${l.label.trim()} » n'a pas d'adresse (URL).`);
@@ -303,6 +427,8 @@ export default function RapportForm({
           .map((l) => ({ ...l, label: l.label.trim() || "Lien", url: l.url.trim() })),
         marketStudyPdf: form.marketStudyPdf,
         hiddenSections: form.hiddenSections,
+        // null = retour au défaut (toutes les photos de l'espace).
+        heroPhotos: heroPhotosCustom ? form.heroPhotos : null,
       };
 
       const monthsPayload = form.months.map((m) => ({
@@ -318,6 +444,9 @@ export default function RapportForm({
         otherMarketingActions: splitLines(m.otherMarketingActions),
         prospectionActions: splitLines(m.prospectionActions),
         upcomingActions: splitLines(m.upcomingActions),
+        videos: m.videos
+          .filter((v) => v.url.trim())
+          .map((v) => ({ ...v, title: v.title.trim(), url: v.url.trim() })),
         visites: m.visites.filter((v) => v.prospect.trim() || v.feedback.trim()),
       }));
 
@@ -483,6 +612,79 @@ export default function RapportForm({
                     </button>
                   </div>
                 ))}
+              </div>
+            )}
+          </div>
+          <div className="md:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-4 mb-2">
+              <p className="text-sm font-medium text-luxury-charcoal">
+                Photos du carrousel (en-tête du rapport)
+                <span className="ml-2 text-luxury-slate font-normal">
+                  {form.heroPhotos.length} / {espacePhotos.length} sélectionnée
+                  {form.heroPhotos.length > 1 ? "s" : ""}
+                </span>
+              </p>
+              {espacePhotos.length > 0 && (
+                <div className="flex items-center gap-4 text-sm">
+                  <button
+                    type="button"
+                    onClick={() => setHeroPhotos(espacePhotos, false)}
+                    className="text-luxury-gold hover:text-luxury-charcoal transition-colors"
+                  >
+                    Toutes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHeroPhotos([], true)}
+                    className="text-luxury-slate hover:text-luxury-charcoal transition-colors"
+                  >
+                    Aucune
+                  </button>
+                </div>
+              )}
+            </div>
+            <p className="text-xs text-luxury-slate mb-3">
+              Les photos de la page espace défilent en fond de l&apos;en-tête du rapport. Cliquez pour
+              ajouter ou retirer une photo : elles défilent dans l&apos;ordre des numéros (retirez puis
+              remettez une photo pour la passer en dernier). Sans photo, l&apos;en-tête reste uni.
+              {!heroPhotosCustom && espacePhotos.length > 0 && (
+                <span className="text-luxury-gold">
+                  {" "}Par défaut, toutes les photos de l&apos;espace sont utilisées, y compris celles ajoutées plus tard.
+                </span>
+              )}
+            </p>
+            {espacePhotos.length === 0 ? (
+              <p className="text-xs text-luxury-slate/70 italic">
+                Aucune photo sur la page espace pour l&apos;instant : ajoutez-en depuis la fiche de
+                l&apos;espace pour les proposer ici.
+              </p>
+            ) : (
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">
+                {espacePhotos.map((photo) => {
+                  const order = form.heroPhotos.indexOf(photo);
+                  const selected = order >= 0;
+                  return (
+                    <button
+                      key={photo}
+                      type="button"
+                      onClick={() => toggleHeroPhoto(photo)}
+                      aria-pressed={selected}
+                      className={`relative aspect-[4/3] rounded-lg overflow-hidden bg-primary-50 transition-all ${
+                        selected
+                          ? "ring-[3px] ring-luxury-gold ring-offset-2 ring-offset-luxury-cream"
+                          : "opacity-45 grayscale hover:opacity-80 hover:grayscale-0"
+                      }`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={photo} alt="" loading="lazy" className="w-full h-full object-cover" />
+                      {selected && (
+                        <span className="absolute top-1.5 left-1.5 w-6 h-6 rounded-full bg-luxury-gold text-white text-xs font-bold flex items-center justify-center shadow">
+                          {order + 1}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -711,6 +913,85 @@ export default function RapportForm({
         </Field>
 
         <div className="mb-12" />
+
+        <SectionTitle hidden={isHidden("videos")} onToggle={() => toggleSection("videos")}>
+          Vidéos du mois
+        </SectionTitle>
+        <p className="text-xs text-luxury-slate mb-4">
+          Affichées dans le rapport au-dessus des actions menées. Collez un lien YouTube, Vimeo, Loom ou
+          Google Drive (fichier partagé « tous les utilisateurs disposant du lien »), ou déposez un
+          fichier MP4 / MOV.
+        </p>
+        {activeMonth.videos.length === 0 ? (
+          <p className="text-xs text-luxury-slate/70 italic mb-4">Aucune vidéo ce mois-ci.</p>
+        ) : (
+          <div className="space-y-3 mb-4">
+            {activeMonth.videos.map((v) => {
+              const source = videoSourceLabel(v.url);
+              return (
+                <div key={v.id} className="p-4 border border-primary-200 rounded-lg bg-white">
+                  <div className="grid md:grid-cols-[1fr_2fr_auto] gap-3 items-end">
+                    <Field small label="Titre (facultatif)">
+                      <input
+                        type="text"
+                        value={v.title}
+                        onChange={(e) => updateVideo(v.id, { title: e.target.value })}
+                        className={inputClsSmall}
+                        placeholder="ex: Visite de l'espace"
+                      />
+                    </Field>
+                    <Field small label="Lien de la vidéo">
+                      <input
+                        type="url"
+                        value={v.url}
+                        onChange={(e) => updateVideo(v.id, { url: e.target.value })}
+                        className={inputClsSmall}
+                        placeholder="https://www.youtube.com/watch?v=..."
+                      />
+                    </Field>
+                    <button
+                      type="button"
+                      onClick={() => removeVideo(v.id)}
+                      className="text-xs text-red-400 hover:text-red-600 transition-colors pb-2"
+                    >
+                      Supprimer
+                    </button>
+                  </div>
+                  {source.label && (
+                    <p className={`mt-2 text-xs ${source.ok ? "text-green-700" : "text-amber-700"}`}>
+                      {source.ok ? "✓ " : "⚠ "}
+                      {source.label}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-5 mb-12">
+          <button
+            type="button"
+            onClick={() => updateMonth("videos", [...activeMonth.videos, emptyVideo()])}
+            className="text-sm text-luxury-gold hover:text-luxury-charcoal transition-colors"
+          >
+            + Ajouter un lien vidéo
+          </button>
+          <button
+            type="button"
+            disabled={!!uploadingVideo}
+            onClick={() => videoInputRef.current?.click()}
+            className="text-sm text-luxury-gold hover:text-luxury-charcoal transition-colors disabled:opacity-50"
+          >
+            {uploadingVideo ? `Envoi de « ${uploadingVideo} »…` : "+ Déposer un fichier vidéo"}
+          </button>
+          <input
+            ref={videoInputRef}
+            type="file"
+            accept="video/mp4,video/quicktime,.mp4,.mov"
+            onChange={handleVideoChange}
+            className="hidden"
+          />
+        </div>
 
         <SectionTitle
           hidden={isHidden("prospection")}

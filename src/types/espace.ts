@@ -115,3 +115,19 @@ export interface EspaceFormData {
   testimonialAuthor: string;
   testimonialRole: string;
 }
+
+/**
+ * Toutes les photos de la page espace (galerie, puis blocs du template
+ * prestige), sans doublon : c'est la photothèque dans laquelle le BizDev
+ * choisit les photos du carrousel des rapports.
+ */
+export function espaceGalleryPhotos(espace: Partial<EspaceData> | null | undefined): string[] {
+  if (!espace) return [];
+  const all = [
+    ...(espace.photos || []),
+    ...(espace.storyPhotos || []),
+    ...(espace.highlightPhotos || []),
+    ...(espace.neighborhoodPhotos || []),
+  ].filter((p): p is string => typeof p === "string" && p.length > 0);
+  return Array.from(new Set(all));
+}

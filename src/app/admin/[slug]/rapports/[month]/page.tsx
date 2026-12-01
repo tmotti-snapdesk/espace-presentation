@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { EspaceData } from "@/types/espace";
+import { EspaceData, espaceGalleryPhotos } from "@/types/espace";
 import { RapportData } from "@/types/rapport";
 import RapportForm from "@/components/admin/RapportForm";
 
@@ -70,6 +70,7 @@ export default function EditRapportPage({
       espaceSlug={espace.slug}
       espaceName={espace.name}
       espaceAddress={fullAddress}
+      espacePhotos={espaceGalleryPhotos(espace)}
       initialData={rapport}
       initialActiveMonth={params.month}
     />

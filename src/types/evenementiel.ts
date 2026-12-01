@@ -5,6 +5,10 @@ export interface EventUsage {
   title: string;
   text: string;
   featured?: boolean;
+  /** Photo de fond des cartes « À la une ». */
+  image?: string;
+  /** Icône des cartes secondaires (voir USAGE_ICONS dans EventShowcasePage). */
+  icon?: "press" | "launch" | "camera";
 }
 
 /** Un bloc photo + texte de la section « Les espaces ». */

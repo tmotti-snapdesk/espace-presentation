@@ -30,28 +30,34 @@ const loftSabin: EventSpace = {
       title: "Pop-up store",
       text: "Installez une boutique éphémère directement sur rue.",
       featured: true,
+      image: `${IMG}/showroom-rdc.webp`,
     },
     {
       title: "Showroom & vente privée",
       text: "Présentez vos collections et recevez vos clients sur rendez-vous, au rez-de-chaussée comme au rez-de-jardin.",
       featured: true,
+      image: `${IMG}/showroom-jardin.webp`,
     },
     {
       title: "Bureau full service",
       text: "Le reste de l’année, un bureau clé en main, entièrement géré par Snapdesk.",
       featured: true,
+      image: `${IMG}/rdc-plateau.webp`,
     },
     {
       title: "Press day",
       text: "Recevez presse et influenceurs au salon d’accueil, puis dans les espaces fermés.",
+      icon: "press",
     },
     {
       title: "Lancement",
       text: "Réunissez vos invités autour du salon d’accueil du rez-de-chaussée.",
+      icon: "launch",
     },
     {
       title: "Shooting photo & vidéo",
       text: "Profitez des baies sur rue et des murs blancs pour vos prises de vue.",
+      icon: "camera",
     },
   ],
   spaces: [

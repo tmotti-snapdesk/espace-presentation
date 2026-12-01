@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import Image from "next/image";
-import { Check, Heart, Mail, Phone, Star } from "lucide-react";
-import { EventSpace } from "@/types/evenementiel";
+import { Camera, Check, Heart, Mail, Newspaper, Phone, Sparkles, Star, type LucideIcon } from "lucide-react";
+import { EventSpace, EventUsage } from "@/types/evenementiel";
 import LocationMap from "@/components/showcase/LocationMap";
 import TestimonialBlock from "@/components/showcase/TestimonialBlock";
 import LpStickyCta from "@/components/lp/LpStickyCta";
@@ -194,28 +194,78 @@ function Presentation({ space }: { space: EventSpace }) {
 
 /* ---------- Usages ---------- */
 
+const USAGE_ICONS: Record<NonNullable<EventUsage["icon"]>, LucideIcon> = {
+  press: Newspaper,
+  launch: Sparkles,
+  camera: Camera,
+};
+
 function Usages({ space }: { space: EventSpace }) {
+  const featured = space.usages.filter((u) => u.featured);
+  const others = space.usages.filter((u) => !u.featured);
+
   return (
     <section className="section-padding bg-white">
       <div className="max-w-7xl mx-auto">
         <SectionTitle kicker="Usages événementiels" title="Deux plateaux pensés pour recevoir du public" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-5">
-          {space.usages.map((u, i) => (
-            <motion.div
+
+        {/* À la une : grandes cartes photo */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-5 mb-4 md:mb-5">
+          {featured.map((u, i) => (
+            <motion.article
               key={u.title}
-              className={`rounded-xl p-8 md:p-9 min-h-[200px] flex flex-col ${
-                u.featured ? "bg-luxury-sage text-luxury-charcoal" : "bg-luxury-surface border border-luxury-border"
-              }`}
+              className="group relative overflow-hidden rounded-2xl aspect-[4/5] sm:aspect-[16/10] md:aspect-[4/5] bg-luxury-charcoal"
               {...reveal}
-              transition={{ duration: 0.6, delay: i * 0.08 }}
+              transition={{ duration: 0.6, delay: i * 0.1 }}
             >
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] mb-6 min-h-[1em] text-luxury-charcoal/80">
-                {u.featured ? "À la une" : ""}
-              </p>
-              <h3 className="font-serif text-2xl text-luxury-charcoal mb-3">{u.title}</h3>
-              <p className="font-light leading-relaxed text-luxury-charcoal/85">{u.text}</p>
-            </motion.div>
+              {u.image && (
+                <Image
+                  src={u.image}
+                  alt={u.title}
+                  fill
+                  sizes="(min-width: 768px) 33vw, 100vw"
+                  className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                />
+              )}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/35" />
+              <div className="relative h-full flex flex-col justify-between p-7 md:p-8 text-white">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center px-3 py-1.5 rounded-full bg-white/90 text-luxury-charcoal text-[11px] font-semibold uppercase tracking-[0.16em]">
+                    À la une
+                  </span>
+                  <span className="font-serif text-sm text-white/90 tabular-nums">0{i + 1}</span>
+                </div>
+                <div>
+                  <h3 className="font-serif text-2xl md:text-[28px] leading-tight mb-3">{u.title}</h3>
+                  <div className="h-[2px] w-10 bg-luxury-gold mb-4 transition-all duration-500 group-hover:w-20" />
+                  <p className="font-light leading-relaxed text-white/85">{u.text}</p>
+                </div>
+              </div>
+            </motion.article>
           ))}
+        </div>
+
+        {/* Autres usages : cartes légères avec icône */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-5">
+          {others.map((u, i) => {
+            const Icon = u.icon ? USAGE_ICONS[u.icon] : Sparkles;
+            return (
+              <motion.article
+                key={u.title}
+                className="group flex gap-5 rounded-2xl bg-luxury-surface p-7 md:p-8 transition-all duration-300 hover:bg-white hover:shadow-[0_10px_30px_rgba(0,0,0,0.07)] hover:-translate-y-0.5"
+                {...reveal}
+                transition={{ duration: 0.6, delay: 0.2 + i * 0.1 }}
+              >
+                <span className="shrink-0 w-12 h-12 rounded-full bg-luxury-gold/15 flex items-center justify-center transition-colors duration-300 group-hover:bg-luxury-gold">
+                  <Icon className="w-5 h-5 text-luxury-gold-dark transition-colors duration-300 group-hover:text-white" strokeWidth={1.5} />
+                </span>
+                <div>
+                  <h3 className="font-serif text-xl text-luxury-charcoal mb-2">{u.title}</h3>
+                  <p className="font-light leading-relaxed text-luxury-slate">{u.text}</p>
+                </div>
+              </motion.article>
+            );
+          })}
         </div>
       </div>
     </section>

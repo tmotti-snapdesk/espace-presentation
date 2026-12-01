@@ -49,8 +49,8 @@ function emptyVisite(): RapportVisite {
   };
 }
 
-function emptyVideo(url = "", title = ""): RapportVideo {
-  return { id: uid("vid"), title, url };
+function emptyVideo(url = ""): RapportVideo {
+  return { id: uid("vid"), title: "", url };
 }
 
 /** Libellé de la source détectée pour une URL de vidéo (aide à la saisie). */
@@ -334,11 +334,10 @@ export default function RapportForm({
         contentType: file.type || (sanitized.endsWith(".mov") ? "video/quicktime" : "video/mp4"),
         multipart: file.size > 50 * 1024 * 1024,
       });
-      const title = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim();
       setForm((prev) => ({
         ...prev,
         months: prev.months.map((m, i) =>
-          i === targetIndex ? { ...m, videos: [...m.videos, emptyVideo(blob.url, title)] } : m
+          i === targetIndex ? { ...m, videos: [...m.videos, emptyVideo(blob.url)] } : m
         ),
       }));
     } catch (err) {
@@ -400,7 +399,7 @@ export default function RapportForm({
         for (const v of m.videos) {
           if (v.url.trim() && !getVideoEmbed(v.url)) {
             throw new Error(
-              `La vidéo « ${v.title || v.url} » (${formatMonthLabel(m.month)}) doit avoir une adresse commençant par https://.`
+              `La vidéo « ${v.url} » (${formatMonthLabel(m.month)}) doit avoir une adresse commençant par https://.`
             );
           }
         }
@@ -930,16 +929,7 @@ export default function RapportForm({
               const source = videoSourceLabel(v.url);
               return (
                 <div key={v.id} className="p-4 border border-primary-200 rounded-lg bg-white">
-                  <div className="grid md:grid-cols-[1fr_2fr_auto] gap-3 items-end">
-                    <Field small label="Titre (facultatif)">
-                      <input
-                        type="text"
-                        value={v.title}
-                        onChange={(e) => updateVideo(v.id, { title: e.target.value })}
-                        className={inputClsSmall}
-                        placeholder="ex: Visite de l'espace"
-                      />
-                    </Field>
+                  <div className="grid md:grid-cols-[1fr_auto] gap-3 items-end">
                     <Field small label="Lien de la vidéo">
                       <input
                         type="url"

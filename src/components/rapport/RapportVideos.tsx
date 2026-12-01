@@ -69,7 +69,7 @@ export default function RapportVideos({ videos }: RapportVideosProps) {
     <section id="videos" className="section-padding bg-luxury-charcoal text-white scroll-mt-8">
       <div className="max-w-6xl mx-auto">
         <motion.div
-          className="mb-14"
+          className="mb-12 text-center"
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
@@ -79,10 +79,11 @@ export default function RapportVideos({ videos }: RapportVideosProps) {
           <h2 className="luxury-subheading text-white mb-4">
             {single ? "La vidéo du mois" : "Les vidéos du mois"}
           </h2>
-          <div className="luxury-divider" />
+          <div className="luxury-divider mx-auto" />
         </motion.div>
 
-        <div className={`grid gap-8 ${single ? "" : "md:grid-cols-2"}`}>
+        {/* Taille contenue : une vidéo seule reste centrée et ne prend pas toute la largeur. */}
+        <div className={`grid gap-6 mx-auto ${single ? "max-w-3xl" : "max-w-5xl md:grid-cols-2"}`}>
           {playable.map((video, i) => (
             <motion.figure
               key={video.id}
@@ -98,12 +99,6 @@ export default function RapportVideos({ videos }: RapportVideosProps) {
               <p className="hidden print:block text-sm break-all">
                 Vidéo : <a href={video.url}>{video.url}</a>
               </p>
-              {video.title && (
-                <figcaption className="mt-4 flex items-center gap-3 text-white/85">
-                  <span className="h-[2px] w-6 bg-luxury-gold shrink-0" />
-                  <span className="font-serif text-lg">{video.title}</span>
-                </figcaption>
-              )}
             </motion.figure>
           ))}
         </div>
